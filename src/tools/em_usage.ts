@@ -45,6 +45,7 @@ import {
   weekKey,
 } from "../usage/aggregate.js";
 import { activeBlock, type Block, billingBlocks } from "../usage/blocks.js";
+import { type ComparePayload, compareUsage } from "../usage/compare.js";
 import { ingestProject, ingestSession, usageEnabled } from "../usage/ingest.js";
 import { detectInsights, type Insight, loadInsightInput, type Score } from "../usage/insights.js";
 import { formatUsd } from "../usage/pricing.js";
@@ -63,6 +64,7 @@ export const USAGE_VIEWS = [
   "tools",
   "insights",
   "savings",
+  "compare",
 ] as const;
 export type UsageView = (typeof USAGE_VIEWS)[number];
 export type UsageScope = "session" | "project";
@@ -91,6 +93,17 @@ export function parseSince(value: string | undefined, now = Date.now()): number 
   else if (/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(s)) ms = Date.parse(s);
   else throw bad();
   if (!Number.isFinite(ms) || ms < SINCE_MIN || ms > now + DAY) throw bad();
+  return ms;
+}
+
+/** `14d`, `48h`, `2w`: a length of time, at least an hour; undefined for an empty value. */
+export function parseWindow(value: string | undefined): number | undefined {
+  const s = value?.trim();
+  if (!s) return undefined;
+  const m = /^(\d{1,6})([hdw])$/i.exec(s);
+  const ms = m ? Number(m[1]) * (UNITS[(m[2] as string).toLowerCase()] ?? DAY) : Number.NaN;
+  if (!Number.isFinite(ms) || ms < 36e5)
+    throw new Error(`invalid window "${value}": use a length of time like 48h, 14d or 2w`);
   return ms;
 }
 
@@ -294,6 +307,7 @@ export type SavingsPayload = PricedSavings;
 
 export type UsagePayload =
   | SummaryPayload
+  | ComparePayload
   | PeriodsPayload
   | ModelsPayload
   | SessionsPayload
@@ -457,6 +471,7 @@ export function usageView(
   view: UsageView,
   data: UsageData,
   limitArg: number = LIMIT_DEFAULT,
+  compare: { split?: number | undefined; window?: number | undefined } = {},
 ): UsagePayload {
   const { calls, now } = data;
   const limit = clampLimit(limitArg);
@@ -497,6 +512,19 @@ export function usageView(
     }
     case "savings":
       return savingsFor(ctx, data);
+    case "compare": {
+      if (compare.split === undefined)
+        throw new Error(
+          'compare needs `split`: when the change happened, as an ISO date ("2026-11-20") or a relative value ("14d")',
+        );
+      return compareUsage(
+        data.calls,
+        data.toolUses,
+        data.contextEvents,
+        compare.split,
+        compare.window,
+      );
+    }
   }
 }
 
@@ -771,6 +799,47 @@ export function renderSavings(p: SavingsPayload): string {
   return out.join("\n");
 }
 
+const signedPct = (x: number): string => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+
+export function renderCompare(p: ComparePayload): string {
+  const { before: b, after: a } = p;
+  const span = (s: ComparePayload["before"]) =>
+    s.from !== null && s.to !== null ? `${dateTime(s.from)} – ${dateTime(s.to)} UTC` : "no calls";
+  const count = (label: string, x: number, y: number) => [label, String(x), String(y), "", ""];
+  const cell = (id: string, v: number | null): string => {
+    if (v === null) return "n/a";
+    if (id === "costPerAction") return usd(v);
+    if (id === "errorRate" || id === "cacheHitRate") return pct(v);
+    if (id === "turnsPer10Actions" || id === "compactionsPerSession") return v.toFixed(2);
+    return fmtTokens(Math.round(v));
+  };
+  const rows: string[][] = [
+    count("sessions", b.sessions, a.sessions),
+    count("API calls", b.calls, a.calls),
+    count("tool actions", b.actions, a.actions),
+    ...p.deltas.map((d) => [
+      d.label,
+      cell(d.id, d.before),
+      cell(d.id, d.after),
+      d.change === null
+        ? ""
+        : d.kind === "points"
+          ? `${d.change >= 0 ? "+" : ""}${(d.change * 100).toFixed(1)} pp`
+          : signedPct(d.change),
+      d.verdict === "n/a" ? "" : d.verdict,
+    ]),
+  ];
+  const out = [
+    `compare at ${dateTime(p.split)} UTC${p.window ? ` (${Math.round(p.window / 36e5)}h each side)` : ""}, ${EST_NOTE}:`,
+    `  before: ${span(b)} · ${usd(b.costUsd)}`,
+    `  after:  ${span(a)} · ${usd(a.costUsd)}`,
+    textTable(["metric", "before", "after", "change", ""], rows, ["l", "r", "r", "r", "l"]),
+    "  warnings:",
+    ...p.warnings.map((w) => `    - ${w}`),
+  ];
+  return out.join("\n");
+}
+
 export function renderUsage(view: UsageView, payload: UsagePayload): string {
   switch (view) {
     case "summary":
@@ -795,6 +864,8 @@ export function renderUsage(view: UsageView, payload: UsagePayload): string {
       return renderInsights(payload as InsightsPayload);
     case "savings":
       return renderSavings(payload as SavingsPayload);
+    case "compare":
+      return renderCompare(payload as ComparePayload);
   }
 }
 
@@ -952,6 +1023,16 @@ export const emUsage = defineTool({
       .max(LIMIT_MAX)
       .optional()
       .describe(`rows for list views (${LIMIT_DEFAULT})`),
+    split: z
+      .string()
+      .optional()
+      .describe(
+        'view "compare": the moment to compare around, an ISO date/time or relative (14d); usage before it against usage from it on, per tool action',
+      ),
+    window: z
+      .string()
+      .optional()
+      .describe('view "compare": limit each side to this long next to the split (48h, 14d, 2w)'),
     json: z.boolean().optional().describe("return the aggregate object instead of text"),
   },
   handler: async (args, ctx) => {
@@ -966,8 +1047,29 @@ export const emUsage = defineTool({
     }
     const limit = parseLimit(args.limit);
     if (typeof limit === "string") return errorResult(limit);
+    let compare: { split?: number | undefined; window?: number | undefined } = {};
+    if (view === "compare") {
+      if (args.split === undefined || !args.split.trim())
+        return errorResult(
+          'view "compare" needs `split`: when the change happened, as an ISO date ("2026-11-20") or a relative value ("14d")',
+        );
+      try {
+        const split = parseSince(args.split);
+        const window = parseWindow(args.window);
+        compare = { split, window };
+        // Load from the start of the before side; without a window, everything the caller's `since` allows.
+        if (split !== undefined && window !== undefined) since = split - window;
+      } catch (err) {
+        return errorResult((err as Error).message);
+      }
+    }
     const data = loadUsage(ctx, { scope: args.scope ?? "project", since });
-    const payload = usageView(ctx, view, data, limit ?? LIMIT_DEFAULT);
+    let payload: UsagePayload;
+    try {
+      payload = usageView(ctx, view, data, limit ?? LIMIT_DEFAULT, compare);
+    } catch (err) {
+      return errorResult((err as Error).message);
+    }
     if (args.json) return text(JSON.stringify({ view, scope: data.scope, ...payload }));
     return text(renderUsage(view, payload));
   },
