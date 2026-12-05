@@ -98,6 +98,7 @@ eminiar usage models | sessions | blocks       # breakdowns; blocks = 5-hour win
 eminiar usage turns --session <id>             # context timeline of one session with compactions
 eminiar usage tools                            # which tools fill the context
 eminiar usage insights | savings
+eminiar usage compare --split 2026-11-20 --window 14d   # before / after a change, per tool action
 eminiar usage daily --since 30d --json         # ISO date or 30d / 12h / 2w; --json for the aggregate
 eminiar usage sessions --csv                   # daily, weekly, monthly, models, sessions, blocks
 eminiar usage ingest                           # read every transcript of the project now

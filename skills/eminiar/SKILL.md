@@ -58,10 +58,15 @@ surfacing only the answer.
   `em_memory {action: list|read|edit|rename|delete}` manages them; `/em-onboard` writes the
   onboarding set.
 - **Navigate by symbol, not by file.** `em_symbols {mode: "overview", file}` lists a file's
-  symbols with line ranges; `{name_path: "Class/method", include_body: true}` returns one
+  symbols with line ranges (`files: [...]` outlines up to 40 at once, and files in Rust, Java, Kotlin,
+  C#, Swift, C/C++, Ruby, shell, CSS, Markdown, JSON and YAML get a heuristic outline); `{name_path: "Class/method", include_body: true}` returns one
   definition; `{mode: "references", name_path}` lists callers and other uses. Search hits on code
   are titled by symbol (`src/x.ts > Class.method`). `em_search {mode: "regex"}` greps indexed
   content with context.
+- **Look at the live tree in one call.** `em_find {queries: [...]}` runs up to 20 lookups together:
+  `glob` and `fuzzy` for file names, `text` and `regex` for exact strings in files on disk
+  (untracked and unindexed ones too), and `git` for read-only `status`, `ls-files`, `diff --name-only`.
+  Start with `output: "files"` or `"count"`, then narrow with `path` or `glob`.
 - **Start from the map.** `em_architecture` gives languages, folders, entry points, routes, hotspots
   and accepted decisions in one call; ask for `aspects` to keep it short. Use it before listing
   directories or reading files to orient.

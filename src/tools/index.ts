@@ -7,6 +7,7 @@ import { emEdit } from "./em_edit.js";
 import { emExecute } from "./em_execute.js";
 import { emExecuteFile } from "./em_execute_file.js";
 import { emFetchAndIndex } from "./em_fetch_and_index.js";
+import { emFind } from "./em_find.js";
 import { emGraphAdd, emGraphImpact, emGraphQuery, emReindex } from "./em_graph.js";
 import { emGraphChanges } from "./em_graph_changes.js";
 import { emHistory } from "./em_history.js";
@@ -29,6 +30,7 @@ export const tools: ToolDef<any>[] = [
   emExecuteFile,
   emBatchExecute,
   emSearch,
+  emFind,
   emIndex,
   emFetchAndIndex,
   emDocs,
