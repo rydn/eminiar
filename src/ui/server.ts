@@ -610,6 +610,8 @@ export async function serve(opts: { port: number; open: boolean; root?: string }
               session,
               since: str("since"),
               limit: q.get("limit") ?? undefined,
+              split: str("split"),
+              window: str("window"),
             }),
           );
         } catch (err) {

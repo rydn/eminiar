@@ -103,7 +103,7 @@ the window, and the assumptions say so.
 
 ## `em_usage` views
 
-`em_usage {scope?, view?, since?, limit?, json?}`. `scope` is `project` (default) or `session`
+`em_usage {scope?, view?, since?, limit?, split?, window?, json?}`. `scope` is `project` (default) or `session`
 (the current one). `since` is an ISO date (`2026-10-01`, optionally with a time) or a relative
 value (`30d`, `12h`, `2w`); anything else, or a date before 2000 or after tomorrow, is rejected
 with a message. `limit` caps list views at a whole number from 1 to 1000 (default 20). `json:
@@ -125,6 +125,7 @@ anchored to UTC hours. The dashboard's context timeline shows local times.
 | `tools` | Which tools put the most characters into the context (calls, chars, estimated tokens, average size, errors) |
 | `insights` | Every detection with severity, the numbers that triggered it and a recommendation, then four scores (0–100) with their reasons: context health, cost efficiency, cache efficiency, delegation |
 | `savings` | Direct and compounding savings with the assumptions |
+| `compare` | Usage before a `split` against usage from it on, per tool action. See [Before and after](#before-and-after) |
 
 Insights are detected from the same rows: cache thrash, cold cache, context bloat from raw
 `Read` / `Bash` / `Grep` / `WebFetch` results, compaction churn, Opus-class models for trivial
@@ -138,6 +139,33 @@ as failures, so an error loop means real failures. An expensive turn names what 
 context, lower effort for output, keep the prompt prefix stable for cache writes. Image and
 document tool results count as a fixed 1,600 tokens rather than their base64 size.
 
+## Before and after
+
+`em_usage {view: "compare", split: "2026-11-20"}` answers "did this change anything": usage before
+the `split` against usage from it on, where `split` is an ISO date or time, or a relative value
+(`14d`). Add `window` (`48h`, `14d`, `2w`; at least an hour) to compare equal periods on each
+side of the split; without it each side is everything before or after.
+
+Totals do not compare across periods of different length or busyness, so every figure is **per
+action**, an action being one tool call:
+
+| Metric | Better when |
+|---|---|
+| model turns per 10 actions | lower |
+| cost per action (list price) | lower |
+| fresh input tokens per action (plain input plus cache writes) | lower |
+| output tokens per action | lower |
+| tool result characters per action | lower |
+| tool error rate (change in percentage points) | lower |
+| cache hit rate (change in percentage points) | higher |
+| compactions per session | lower |
+
+A change under 5% (5 points for the two rates) reads as `flat`. The output carries its own
+warnings: a side with fewer than 3 sessions or 30 calls is anecdote, not evidence; sides that
+cover very different lengths of time, or a different model mix, are called out. The comparison is
+observational, not an experiment: the effort, the task mix and the Claude Code version can differ
+between the periods.
+
 ## CLI
 
 ```sh
@@ -149,6 +177,7 @@ eminiar usage blocks                            # 5-hour windows and burn rate
 eminiar usage turns --session <id>              # context timeline of one session
 eminiar usage insights --json
 eminiar usage sessions --csv > sessions.csv     # daily, weekly, monthly, models, sessions, blocks
+eminiar usage compare --split 2026-11-20 --window 14d   # before / after, per tool action
 eminiar usage ingest                            # read every transcript of the project now
 ```
 

@@ -7,6 +7,7 @@ import { getCurrentSession } from "../session/current.js";
 import type { StorageAdapter } from "../storage/adapter.js";
 import { topTermsOf } from "../storage/terms.js";
 import type { Source } from "../storage/types.js";
+import { previewOutput } from "./fold.js";
 
 export interface ProcessInput {
   stdout: string;
@@ -137,10 +138,7 @@ export async function processOutput(
     const terms = topTermsOf(bodies, 40).map((t) => t.term);
     if (terms.length) lines.push(`\nsearchable terms: ${terms.join(", ")}`);
   } else {
-    const o = input.stdout;
-    lines.push(o.slice(0, HEAD));
-    if (o.length > HEAD + TAIL) lines.push(`\n… ${o.length - HEAD - TAIL} chars omitted …\n`);
-    lines.push(o.slice(-TAIL));
+    lines.push(previewOutput(input.stdout, HEAD, TAIL));
     if (stderr.trim()) lines.push(stderrTail("", stderr));
   }
   const docList = ids.join(", ");

@@ -590,9 +590,13 @@ describe("em_usage views", () => {
       tools: /^tool results in context \(9\.1k est\. tokens total\)/,
       insights: /^insights \(\d+\):\n {2}\[(info|warn|high)\]/,
       savings: /^eminiar savings: ≈9\.5k tokens/,
+      compare: /^compare at \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/,
     };
+    const split = data.calls[Math.floor(data.calls.length / 2)]?.ts;
     for (const view of USAGE_VIEWS)
-      expect(renderUsage(view, usageView(ctx, view, data)), view).toMatch(heads[view]);
+      expect(renderUsage(view, usageView(ctx, view, data, undefined, { split })), view).toMatch(
+        heads[view],
+      );
   });
 
   it("usageView clamps an out-of-range limit as the last line of defence", () => {
