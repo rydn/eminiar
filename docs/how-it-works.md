@@ -45,7 +45,7 @@ equivalents are [below](#cursor)):
 
 | Event | What eminiar does |
 |---|---|
-| `SessionStart` | Adds the project brief: overview, accepted decisions, constraints, hot files, index freshness. After a resume, replays the Session Guide |
+| `SessionStart` | Adds the project brief: overview, a workspace line (git branch and changed-file count, `package.json` script names, top-level layout), accepted decisions, constraints, hot files, index freshness. After a resume, replays the Session Guide |
 | `UserPromptSubmit` | Attaches memories and doc pages that match the prompt |
 | `PreToolUse` | Routes noisy calls to `em_*` tools and history or symbol questions to `em_history` / `em_symbols`. Attaches memories and fix history for a file before a read or edit, fan-in before an edit. Lists risky files before `git commit` |
 | `PostToolUse` | Captures session events (async, never blocks) |
@@ -271,8 +271,12 @@ root.
   relative paths from the project root, as a script of the project would.
 - **Output:** output over `sandbox.indexThreshold` (5 KB) is indexed. Claude gets back only the
   sections that match its `intent`, plus a list of searchable terms. Secrets are masked in the
-  stored copy (see [Privacy and data](#privacy-and-data)). Output shown inline, and the head and
-  tail preview, are as printed; sections found for an `intent` or `queries` come from the masked
+  stored copy (see [Privacy and data](#privacy-and-data)). Without an `intent`, an output over the
+  threshold comes back as a head and tail preview. The preview strips terminal escapes, collapses
+  runs of passing progress lines (`✓`, `PASS`, `Compiling …`) outside the last 15 lines, and quotes
+  the error lines of the omitted middle, so a failure buried in a long log still shows. In
+  `em_batch_execute`, a failed command whose output is not shown inline gets the same folded
+  preview. Output shown inline, and the preview, are as printed; sections found for an `intent` or `queries` come from the masked
   copy.
 - **Permissions:** shell snippets are checked against Claude Code's `permissions.deny` and `ask`
   Bash rules, one chained segment at a time. An `ask` rule counts as deny.
