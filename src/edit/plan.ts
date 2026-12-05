@@ -104,13 +104,16 @@ export function planHunks(label: string, content: string, hunks: Hunk[]): Planne
   const crlf = isCrlf(content);
   const starts = lineStarts(content);
   const spans: Span[] = [];
-  hunks.forEach((h, k) => {
+  for (const [k, h] of hunks.entries()) {
     const n = k + 1;
     // A CRLF file is edited with LF text: the hunk's line breaks follow the file.
     const fix = (s: string) => (crlf && !s.includes("\r\n") ? s.replace(/\n/g, "\r\n") : s);
     const target = fix(h.target);
     const replacement = fix(h.replacement);
-    if (target === "") return void errors.push(`${label}: hunk ${n} has an empty target`);
+    if (target === "") {
+      errors.push(`${label}: hunk ${n} has an empty target`);
+      continue;
+    }
     const found: number[] = [];
     for (
       let i = content.indexOf(target);
@@ -127,18 +130,20 @@ export function planHunks(label: string, content: string, hunks: Hunk[]): Planne
         ? ` in lines ${h.startLine ?? 1}-${h.endLine ?? "end"}`
         : "";
     if (!found.length) {
-      return void errors.push(
+      errors.push(
         `${label}: hunk ${n} target not found${range}; ${closestHint(content, h.target)}`,
       );
+      continue;
     }
     if (found.length > 1 && !h.replaceAll) {
       const at = found
         .slice(0, 6)
         .map((i) => lineOf(starts, i))
         .join(", ");
-      return void errors.push(
+      errors.push(
         `${label}: hunk ${n} target occurs ${found.length} times${range} (lines ${at}${found.length > 6 ? ", …" : ""}); add surrounding lines to make it unique, pass start_line/end_line, or replace_all`,
       );
+      continue;
     }
     for (const at of h.replaceAll ? found : [found[0] as number]) {
       spans.push({
@@ -151,7 +156,7 @@ export function planHunks(label: string, content: string, hunks: Hunk[]): Planne
         hunk: n,
       });
     }
-  });
+  }
   if (errors.length) return { ok: false, errors };
 
   spans.sort((a, b) => a.from - b.from || a.to - b.to);
