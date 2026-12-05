@@ -105,12 +105,14 @@ describe("destructiveHint follows the input schema", () => {
     }
   });
 
+  // em_edit's verify option runs a shell command, so it counts as a command runner here.
   it("only the network tools and the command runners are open-world", () => {
     const open = tools.filter((t) => t.annotations.openWorldHint).map((t) => t.name);
     expect(open.sort()).toEqual([
       "em_adjudicate",
       "em_batch_execute",
       "em_docs",
+      "em_edit",
       "em_execute",
       "em_execute_file",
       "em_fetch_and_index",

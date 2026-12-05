@@ -512,6 +512,18 @@ const BaseConfigSchema = z.object({
         .default([]),
     })
     .prefault({}),
+  /**
+   * em_edit: atomic multi-file edits with an optional verify command. Off by default and not even
+   * listed to the model until enabled, because it writes files through an MCP tool rather than
+   * Claude Code's own Edit.
+   */
+  edit: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** Files one call may change. */
+      maxFiles: z.number().int().min(1).max(200).default(50),
+    })
+    .prefault({}),
   usage: z
     .object({
       /** Ingest Claude Code transcripts (tokens, cache, cost per model call) and record statusline snapshots. */

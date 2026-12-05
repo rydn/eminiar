@@ -203,6 +203,13 @@ The refusal names the file and the reason; fix or move the file, then retry. Hoo
 readers never fail on it: an unreadable or outside manifest reads as empty. Writes go to a temp
 file in the same folder that is renamed over the manifest, keeping its file mode.
 
+### `edit`
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `false` | List `em_edit` to Claude: atomic multi-file edits with an optional verify command. Off by default because it writes files through an MCP tool rather than Claude Code's `Edit`. See [Tools › Edit](tools.md#edit-opt-in) |
+| `maxFiles` | `50` | Most files one `em_edit` call may change (1 to 200) |
+
 ### `usage`
 
 | Key | Default | Description |

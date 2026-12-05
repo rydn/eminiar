@@ -418,6 +418,22 @@
         }
       }
     },
+    "edit": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "maxFiles": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      }
+    },
     "usage": {
       "default": {},
       "type": "object",

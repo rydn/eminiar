@@ -140,7 +140,9 @@ describe("ToolDef.available", () => {
     expect(on).toContain("em_adjudicate");
     // every other tool is listed either way
     expect(on.filter((n) => n !== "em_adjudicate")).toEqual(off);
-    expect(off.length).toBe(tools.length - 1);
+    // em_edit is the other opt-in tool (edit.enabled), so it is absent in both lists
+    expect(off).not.toContain("em_edit");
+    expect(off.length).toBe(tools.length - 2);
     expect(emAdjudicate.available?.(configWith({ enabled: true }))).toBe(true);
   });
 
