@@ -177,6 +177,34 @@ describe("review 54 fixes", () => {
     expect(out).toContain("chars omitted");
   }, 30_000);
 
+  it("previews a large output without an intent with the error lines of its omitted middle", async () => {
+    const noise = Array.from({ length: 600 }, (_, i) => `\x1b[32m✓\x1b[0m case ${i} ok`);
+    const stdout = [
+      "run start",
+      ...noise,
+      "src/deep.ts(4,1): error TS2304: Cannot find name 'zzz'",
+      ...Array.from({ length: 300 }, (_, i) => `later line ${i}`),
+      "done",
+    ].join("\n");
+    const r = await processOutput(db, ctx, { stdout, title: "fold", source: "execute" });
+    expect(r.text).toContain("error TS2304");
+    expect(r.text).toContain("passing lines collapsed");
+    expect(r.text).not.toContain("\x1b[");
+    expect(r.text).toContain("[indexed as doc");
+    expect(r.returnedChars).toBeLessThan(stdout.length / 4);
+  });
+
+  it("batch shows a failed command's folded stdout when it is not inline", async () => {
+    const command =
+      'for i in $(seq 1 700); do echo "step $i running"; done; echo \'FAIL suite/a.test.ts\'; for i in $(seq 1 700); do echo "more $i"; done; exit 3';
+    const out = textOf(
+      await emBatchExecute.handler({ commands: [{ label: "tests", command }] }, ctx),
+    );
+    expect(out).toContain("stdout (folded):");
+    expect(out).toContain("FAIL suite/a.test.ts");
+    expect(out).toContain("exit 3");
+  }, 30_000);
+
   it("flags stderr truncation with a correct dropped count", async () => {
     const js = "process.stderr.write('x'.repeat(5000))";
     const r = await runProcess([process.execPath, "-e", js], {

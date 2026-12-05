@@ -2,7 +2,7 @@
 
 [← Docs index](README.md)
 
-eminiar adds 24 MCP tools, plus `em_adjudicate` while the opt-in adjudicator is on. In Claude
+eminiar adds 25 MCP tools, plus `em_adjudicate` while the opt-in adjudicator is on. In Claude
 Code their full names are `mcp__plugin_eminiar_eminiar__em_*`. This page uses the short names.
 
 You do not normally call these tools yourself. Claude calls them, and the hooks remind Claude to
@@ -58,8 +58,27 @@ em_execute {language: "shell", code: "npm test", intent: "failing tests and thei
 | Tool | Parameters | Use for |
 |---|---|---|
 | `em_search` | `queries`, `source`, `content_type`, `sort`, `mode`, `since`, `limit` | Anything indexed: command output, files, pages, docs, memories, git messages, sessions |
+| `em_find` | `queries[{type, pattern, path, glob, output, context, limit, case_sensitive, sort}]`, `max_tokens` | Search the live working tree, up to 20 queries in one call: file names by glob or fuzzy letters, text or regex in file contents, read-only git |
 | `em_fetch_and_index` | `url` or `urls`, `queries`, `ttl_hours`, `force` | Fetch web pages, index them, return only the relevant sections. Cached for 24 hours |
 | `em_index` | `path` or `content`, `title`, `source`, `content_type`, `recursive`, `glob` | Add files, a directory or pasted text to the index. Files a `Read` deny or `ask` rule matches are refused or skipped |
+
+`em_find` answers from the files on disk, not the index, so it sees unsaved-to-index edits and
+untracked files, and it honours `.gitignore` (outside a git repository it skips `node_modules`,
+`dist` and similar). Query types:
+
+| `type` | Matches | Notes |
+|---|---|---|
+| `glob` | file paths | `*.ts` matches that name anywhere, `src/**/*.test.ts` is anchored, `a\|b` means `{a,b}`; `sort: "mtime"` lists newest first |
+| `fuzzy` | file paths | The typed letters must appear in order; file-name and word-start matches rank first |
+| `text` | file contents | A literal, one line at a time; smart-case unless `case_sensitive` is set |
+| `regex` | file contents | A JavaScript regular expression, one line at a time. It runs in a child process that is killed if the pattern backtracks without end |
+| `git` | the repository | `status`, `ls-files`, `diff` with `--stat`, `--name-only`, `--name-status`, `--numstat`, `--shortstat` or `--summary`, and `rev-parse`. Other subcommands and flags, quotes, pipes and `..` paths are refused. History stays with `em_history` |
+
+`output` for `text` and `regex` is `content` (matching lines, with `context` lines around them),
+`files` or `count`. Start with `files` or `count`, then narrow with `path` or `glob`. One `max_tokens`
+budget is shared by all queries; a long answer is cut with a count of the lines left out. Files a
+`Read` deny or `ask` rule matches are left out of every answer, and symlinks, binary files and files
+over 1 MB are not searched.
 
 `em_search` options:
 

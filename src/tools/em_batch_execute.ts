@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { describeRun, execute } from "../sandbox/execute.js";
+import { previewOutput } from "../sandbox/fold.js";
 import { boundStderr, cleanStderr, joinOutput, processOutput } from "../sandbox/output.js";
 import { formatResults } from "../search/format.js";
 import { type SearchResponse, search } from "../search/pipeline.js";
@@ -10,6 +11,9 @@ import { defineTool, RUNS_CODE, text } from "./types.js";
 /** Per-output inline cap when `queries`/`intent` are given: the query hits carry the content. */
 const INLINE_LIMIT_WITH_QUERIES = 1024;
 const DEFAULT_MAX_TOKENS = 2000;
+/** Head and tail of a failed command's folded stdout; its error lines come between them. */
+const FAIL_PREVIEW_HEAD = 400;
+const FAIL_PREVIEW_TAIL = 600;
 
 /**
  * Pick which outputs to return verbatim. Every output is indexed; an output is inlined
@@ -65,6 +69,8 @@ export const emBatchExecute = defineTool({
       docIds?: number[] | undefined;
       stderr?: string | undefined;
       stdoutLen?: number | undefined;
+      /** A failed run's stdout, folded to its error lines; shown only when the output is not inline. */
+      failPreview?: string | undefined;
     }> = [];
     let rawChars = 0;
     const queries = [...(args.queries ?? [])];
@@ -99,6 +105,10 @@ export const emBatchExecute = defineTool({
             stdoutLen: r.stdout.length,
             docIds: p.documentIds,
             stderr: r.exitCode !== 0 ? stderr.slice(-800) : undefined,
+            failPreview:
+              r.exitCode !== 0 && r.stdout.length > FAIL_PREVIEW_HEAD + FAIL_PREVIEW_TAIL
+                ? previewOutput(r.stdout, FAIL_PREVIEW_HEAD, FAIL_PREVIEW_TAIL)
+                : undefined,
           });
         } catch (err) {
           results.push({ label: cmd.label, header: `failed: ${(err as Error).message}` });
@@ -135,6 +145,7 @@ export const emBatchExecute = defineTool({
       const hint = ids && !shown ? ` · em_search {document_ids: [${ids}]} for the output` : "";
       lines.push(`## ${r.label} — ${r.header}${docs}${hint}`);
       if (shown) lines.push(r.stdout!.trimEnd());
+      if (r.failPreview && !shown) lines.push(`stdout (folded):\n${r.failPreview}`);
       if (r.stderr && !shown) lines.push(`stderr: ${r.stderr}`);
       lines.push("");
     });

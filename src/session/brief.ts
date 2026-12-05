@@ -6,6 +6,7 @@ import { readBriefSummary } from "../history/model.js";
 import { parseMemoryFile } from "../memory/frontmatter.js";
 import { memoriesDir } from "../memory/store.js";
 import type { StorageAdapter } from "../storage/adapter.js";
+import { workspaceLine } from "./workspace.js";
 
 /**
  * A short, budgeted "what you need to know" about the project for a fresh context:
@@ -25,6 +26,9 @@ export function renderProjectBrief(
 
   const overview = overviewParagraph(ctx);
   if (overview) lines.push(`Project: ${overview}`);
+
+  const workspace = workspaceLine(ctx);
+  if (workspace) lines.push(workspace);
 
   const decisions = db
     .memoryList({ kind: "decision", status: "accepted", limit: 8 })
@@ -124,10 +128,11 @@ function freshnessLine(db: StorageAdapter): string | undefined {
 function fitBudget(lines: string[], budget: number): string {
   let out = lines.join("\n");
   while (out.length > budget && lines.length > 1) {
-    // drop the least important line first: history, hot files, decisions, rules, the overview
+    // drop the least important line first: history, hot files, workspace, decisions, rules, the overview
     const order = [
       "History (",
       "Hot files",
+      "Workspace:",
       "Accepted decisions",
       "Constraints & preferences",
       "Project:",
