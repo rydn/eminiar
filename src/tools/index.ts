@@ -3,6 +3,7 @@ import { emArchitecture } from "./em_architecture.js";
 import { emBatchExecute } from "./em_batch_execute.js";
 import { emDocs } from "./em_docs.js";
 import { emDoctor } from "./em_doctor.js";
+import { emEdit } from "./em_edit.js";
 import { emExecute } from "./em_execute.js";
 import { emExecuteFile } from "./em_execute_file.js";
 import { emFetchAndIndex } from "./em_fetch_and_index.js";
@@ -47,6 +48,7 @@ export const tools: ToolDef<any>[] = [
   emStats,
   emUsage,
   emAdjudicate,
+  emEdit,
   emPurge,
   emDoctor,
 ];

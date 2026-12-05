@@ -2,7 +2,8 @@
 
 [← Docs index](README.md)
 
-eminiar adds 24 MCP tools, plus `em_adjudicate` while the opt-in adjudicator is on. In Claude
+eminiar adds 24 MCP tools, plus `em_adjudicate` while the opt-in adjudicator is on and `em_edit`
+while `edit.enabled` is. In Claude
 Code their full names are `mcp__plugin_eminiar_eminiar__em_*`. This page uses the short names.
 
 You do not normally call these tools yourself. Claude calls them, and the hooks remind Claude to
@@ -10,7 +11,7 @@ use them. This page helps you understand what Claude does and what to ask for.
 
 **Contents:** [Run code](#run-code) · [Search and fetch](#search-and-fetch) ·
 [Memory](#memory) · [Documentation](#documentation) · [Code graph](#code-graph) ·
-[History](#history) · [Agent swarms](#agent-swarms) · [Adjudicator](#adjudicator) ·
+[History](#history) · [Agent swarms](#agent-swarms) · [Adjudicator](#adjudicator) · [Edit](#edit-opt-in) ·
 [Housekeeping](#housekeeping) · [Slash commands](#slash-commands)
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
@@ -194,6 +195,49 @@ run `/mcp reconnect`. See [Adjudicator](adjudicator.md).
 em_adjudicate {action: "score", text: "rename parseDate in src/utils/date.ts"}
 em_adjudicate {action: "feedback", id: 42, outcome: "too_small", note: "needed opus"}
 ```
+
+## Edit (opt-in)
+
+| Tool | Parameters | Use for |
+|---|---|---|
+| `em_edit` | `edits[{path, hunks[{target, replacement, replace_all, start_line, end_line}] \| create, overwrite}]`, `verify`, `verify_timeout_ms`, `best_effort`, `dry_run`, `diff`, `max_tokens` | Change several files in one call, all or nothing, and run a check right after |
+
+`em_edit` is off by default and is not even listed to Claude until `edit.enabled` is `true` (see
+[Configuration](configuration.md#edit)). It writes files through an MCP tool instead of Claude
+Code's own `Edit`, so read this before turning it on.
+
+**What it does.** Each file takes `hunks` (replace this exact text with that) or `create` (a new
+file's whole content). Every hunk is located in the file's *original* text, so hunks never depend
+on each other, and none may overlap. Everything is checked before anything is written. A target that
+is missing is reported with the closest line, or with the whitespace difference (tabs shown as `→`);
+a target that occurs more than once is reported with its line numbers; add context, pass
+`start_line` / `end_line`, or set `replace_all`. If any file fails, **nothing is written**, unless
+`best_effort` is set, which writes the valid files and lists the rest. Files are written next to
+their target and renamed into place, a failure part-way puts the earlier files back and removes what
+the call created, and a file that changed on disk since it was read stops the call. CRLF line
+endings, a BOM and file permissions are kept. `dry_run` plans without writing; `diff` returns the
+changed lines with two lines of context.
+
+**`verify`** runs a shell command after the files are written, such as `npm run typecheck`. It goes
+through the same Bash deny and ask rules as `em_execute`. If it fails or is refused the files stay
+written and the answer says so in capitals: it reports, it does not undo.
+
+**What it will not touch.**
+
+| Refused | Why |
+|---|---|
+| A path outside the project, including through a symlink | Writes stay in the project |
+| `.git/` anywhere, `.eminiar/`, `.mcp.json`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` | These decide what an agent may do; an edit must not loosen its own limits. Native `Edit` can change them, `em_edit` cannot |
+| A file an `Edit`, `Write` or `Read` deny or ask rule matches | Your permission rules apply. `ask` counts as deny because there is nobody to ask |
+| Binary files, files that are not UTF-8, files over 5 MB | A text edit would corrupt them |
+| The same path twice in one call, more than `edit.maxFiles` files | Put a file's hunks in one entry |
+
+**What it does not replace.** Claude Code asks before it runs an MCP tool unless you allow it, so
+the first `em_edit` call prompts like any other tool; allow `mcp__plugin_eminiar_eminiar__em_edit`
+only where you would allow `Edit`. Native `Edit` shows its diff in the interface and requires the
+file to have been read first; `em_edit` does neither, which is why it returns its own `diff`. It
+does not integrate with the adjudicator. Edited TypeScript, JavaScript, Python, Go and PHP files
+are queued for re-parsing into the code graph, as native edits are.
 
 ## Housekeeping
 
