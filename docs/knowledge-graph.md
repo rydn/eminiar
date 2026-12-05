@@ -99,10 +99,27 @@ hotspots, clusters, cycles and accepted decisions. Use it at the start of a task
 
 ```text
 em_symbols {mode: "overview", file: "src/server.ts"}           # outline of a file
+em_symbols {mode: "overview", files: ["src/a.ts", "lib/b.rs"]} # up to 40 files in one call
 em_symbols {mode: "find", name_path: "Server/start", include_body: true}
 em_symbols {mode: "find", name_path: "src/x.ts#Class.method"}
 em_symbols {mode: "references", name_path: "parseFile"}
 ```
+
+**Outlines of languages the graph does not parse.** For a file the graph holds no symbols for,
+`overview` falls back to a *lexical* outline when the extension is one of Rust (`.rs`), Java,
+Kotlin (`.kt`, `.kts`), C# (`.cs`), Swift, C and C++ (`.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hpp`),
+Ruby, shell (`.sh`, `.bash`, `.zsh`), CSS (`.css`, `.scss`, `.less`), Markdown, JSON and YAML. It
+finds declarations by line patterns and their end lines by matching braces, indentation or the
+next heading, after blanking comments and strings. It lists the top level and the members of
+classes, impls, modules and namespaces, and skips function bodies, so locals and calls are not
+mistaken for declarations. The header says `lexical outline: line patterns, not a parse`: macros,
+unusual layouts and generated code can hide or invent a symbol, so use it to decide where to read,
+then read. These files are read from disk, not from the index, and a `Read` deny or `ask` rule, a
+path outside the project and a file over 1.5 MB are refused as for `em_execute_file`. A file the
+graph does parse (TypeScript, JavaScript, Python, Go, PHP) always uses the graph.
+
+With `files`, the files share one `max_tokens` budget: a short outline keeps all of its lines and
+a long one is cut with a count of the symbols left out.
 
 ### Impact
 

@@ -102,7 +102,7 @@ See [Documentation knowledge base](documentation-kb.md).
 | Tool | Parameters | Use for |
 |---|---|---|
 | `em_architecture` | `aspects`, `max_tokens` | The project map: languages, folders, entry points, routes, hotspots, clusters, cycles, decisions |
-| `em_symbols` | `mode`: `overview`, `find`, `references`; `file`, `name_path`, `substring`, `depth`, `include_body`, `kind`, `limit`, `max_tokens` | Navigate code by symbol instead of reading whole files |
+| `em_symbols` | `mode`: `overview`, `find`, `references`; `file`, `files` (overview, up to 40), `name_path`, `substring`, `depth`, `include_body`, `kind`, `limit`, `max_tokens` | Navigate code by symbol instead of reading whole files |
 | `em_graph_impact` | `node`, `mode`, `to`, `depth`, `edge_kinds`, `include_git`, `limit` | What breaks if a file or symbol changes, and why |
 | `em_graph_changes` | `ref`, `limit` | The symbols a diff touches, their exposure, and the files it can reach |
 | `em_graph_query` | `query`, `kind`, `path`, `preset`, `hotspot_kind`, `pattern`, `limit` | Find nodes, run a preset, or walk typed edges |
