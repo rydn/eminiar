@@ -1,5 +1,7 @@
+import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 import { getCodeBackend } from "../code/backend.js";
+import { lexicalLanguageOf, lexicalOutline, type OutlineSymbol } from "../code/lexical.js";
 import {
   children,
   findSymbols,
@@ -8,6 +10,9 @@ import {
   overview,
   symbolBody,
 } from "../code/symbols.js";
+import { MAX_CODE_BYTES } from "../graph/reindex.js";
+import { loadPermissionRules } from "../permissions/settings.js";
+import { confinePath } from "../sandbox/file.js";
 import { recordStat } from "../stats/record.js";
 import type { StorageAdapter } from "../storage/adapter.js";
 import type { GraphEdgeRow, GraphNodeRow } from "../storage/types.js";
@@ -27,17 +32,92 @@ function referrerLabel(db: StorageAdapter, id: string, nodes: Map<string, GraphN
   return `${n.path} > ${n.name}`;
 }
 
+/** Most files one overview call outlines. */
+const MAX_OVERVIEW_FILES = 40;
+
+/**
+ * Split `budget` characters over sections of the given sizes: a section no larger than the equal
+ * share keeps all of it and the rest is shared among the others.
+ */
+export function shareBudget(sizes: number[], budget: number): number[] {
+  const order = sizes.map((_, i) => i).sort((a, b) => (sizes[a] as number) - (sizes[b] as number));
+  const out = new Array<number>(sizes.length).fill(0);
+  let left = Math.max(0, budget);
+  order.forEach((idx, k) => {
+    const share = Math.floor(left / (order.length - k));
+    const take = Math.min(sizes[idx] as number, share);
+    out[idx] = take;
+    left -= take;
+  });
+  return out;
+}
+
+const outlineLine = (n: {
+  kind: string;
+  name: string;
+  start: number;
+  end: number;
+  depth: number;
+  exported?: boolean | undefined;
+}) =>
+  `${"  ".repeat(n.depth)}${n.kind} ${n.name} L${n.start}-${n.end}${n.exported ? " exported" : ""}`;
+
+/**
+ * The outline of one file: the graph's symbols when it has them, else, for a language the graph
+ * does not parse, a lexical outline read from disk behind the same Read permission rules as
+ * em_execute_file. Returns the section's lines, header first.
+ */
+function outlineSection(db: StorageAdapter, root: string, file: string): string[] {
+  const syms = overview(db, file);
+  if (syms.length) {
+    const lines = syms.map((n) => {
+      const depth = n.name.split(".").length - 1;
+      const short = n.name.split(".").pop();
+      return `${"  ".repeat(depth)}${n.kind} ${short} L${n.start_line}-${n.end_line}${isExported(n) ? " exported" : ""}`;
+    });
+    return [`${file} — ${syms.length} symbol(s)`, ...lines];
+  }
+  const lang = lexicalLanguageOf(file);
+  if (!lang)
+    return [
+      `${file}: no symbols (not indexed, not TS/JS/Python/Go/PHP, or empty; em_reindex {scope:"code", paths:["${file}"]})`,
+    ];
+  let text: string;
+  try {
+    const abs = confinePath(root, file, loadPermissionRules(root));
+    if (statSync(abs).size > MAX_CODE_BYTES)
+      return [`${file}: too large to outline (over ${MAX_CODE_BYTES} bytes)`];
+    text = readFileSync(abs, "utf8");
+  } catch (err) {
+    return [`${file}: ${(err as Error).message}`];
+  }
+  const found: OutlineSymbol[] = lexicalOutline(lang, text);
+  if (!found.length) return [`${file}: no symbols recognised (${lang}, lexical outline)`];
+  return [
+    `${file} — ${found.length} symbol(s) (${lang}, lexical outline: line patterns, not a parse)`,
+    ...found.map(outlineLine),
+  ];
+}
+
 export const emSymbols = defineTool({
   name: "em_symbols",
   annotations: READ_ONLY,
   description:
-    "Symbol-level code navigation on the tree-sitter graph (TS/JS, Python, Go, PHP): overview lists every symbol in a file with kinds and line ranges; find matches a name path (`method`, `Class/method`, `Class.method`, `/Class/method` for whole-name, `src/x.ts#Class.method`), optionally with the body; references lists what calls, references, extends or implements a symbol, grouped by the referencing symbol. Compact output; prefer this over reading whole files.",
+    "Symbol-level code navigation on the tree-sitter graph (TS/JS, Python, Go, PHP): overview lists every symbol in a file, or in up to 40 files (`files`), with kinds and line ranges, and gives a heuristic lexical outline for Rust, Java, Kotlin, C#, Swift, C/C++, Ruby, shell, CSS, Markdown, JSON and YAML files; find matches a name path (`method`, `Class/method`, `Class.method`, `/Class/method` for whole-name, `src/x.ts#Class.method`), optionally with the body; references lists what calls, references, extends or implements a symbol, grouped by the referencing symbol. Compact output; prefer this over reading whole files.",
   schema: {
     mode: z.enum(["overview", "find", "references"]).optional().describe("default find"),
     file: z
       .string()
       .optional()
       .describe("overview: the file; find/references: restrict to (or referrers in) this path"),
+    files: z
+      .array(z.string())
+      .min(1)
+      .max(MAX_OVERVIEW_FILES)
+      .optional()
+      .describe(
+        "overview: several files in one call (up to 40) sharing max_tokens; Rust, Java, Kotlin, C#, Swift, C/C++, Ruby, shell, CSS, Markdown, JSON and YAML get a heuristic lexical outline",
+      ),
     name_path: z.string().optional().describe("find/references: the symbol"),
     substring: z.boolean().optional().describe("find: match the last segment as a substring"),
     depth: z.number().int().min(0).max(3).optional().describe("find: also list members this deep"),
@@ -66,18 +146,30 @@ export const emSymbols = defineTool({
     let out: string;
 
     if (mode === "overview") {
-      if (!args.file) return errorResult("overview needs `file`");
-      const syms = overview(db, args.file);
-      if (!syms.length)
-        out = `${args.file}: no symbols (not indexed, not TS/JS, or empty; em_reindex {scope:"code", paths:["${args.file}"]})`;
-      else {
-        const lines = syms.map((n) => {
-          const depth = n.name.split(".").length - 1;
-          const short = n.name.split(".").pop();
-          return `${"  ".repeat(depth)}${n.kind} ${short} L${n.start_line}-${n.end_line}${isExported(n) ? " exported" : ""}`;
-        });
-        out = `${args.file} — ${syms.length} symbol(s)\n${lines.join("\n")}`;
-      }
+      const targets = [...new Set([...(args.file ? [args.file] : []), ...(args.files ?? [])])];
+      if (!targets.length) return errorResult("overview needs `file` or `files`");
+      const sections = targets.map((f) => outlineSection(db, ctx.root, f));
+      const sizes = sections.map((s) => s.reduce((n, l) => n + l.length + 1, 0));
+      // Room for the "\n\n" between sections is set aside first, and each cut section keeps
+      // room for its own "more symbols" note, so the answer stays within the budget as a whole.
+      const allowance = shareBudget(sizes, budget - 2 * (sections.length - 1));
+      out = sections
+        .map((s, i) => {
+          if (sizes[i] === allowance[i]) return s.join("\n");
+          const note = (n: number) =>
+            `… ${n} more symbol(s); raise max_tokens or ask for fewer files`;
+          const room = (allowance[i] as number) - note(s.length).length - 1;
+          const kept = [s[0] as string];
+          let used = (s[0] as string).length + 1;
+          for (const l of s.slice(1)) {
+            if (used + l.length + 1 > room) break;
+            kept.push(l);
+            used += l.length + 1;
+          }
+          kept.push(note(s.length - kept.length));
+          return kept.join("\n");
+        })
+        .join("\n\n");
     } else if (mode === "find") {
       if (!args.name_path) return errorResult("find needs `name_path`");
       const found = findSymbols(db, args.name_path, {

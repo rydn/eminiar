@@ -58,7 +58,8 @@ surfacing only the answer.
   `em_memory {action: list|read|edit|rename|delete}` manages them; `/em-onboard` writes the
   onboarding set.
 - **Navigate by symbol, not by file.** `em_symbols {mode: "overview", file}` lists a file's
-  symbols with line ranges; `{name_path: "Class/method", include_body: true}` returns one
+  symbols with line ranges (`files: [...]` outlines up to 40 at once, and files in Rust, Java, Kotlin,
+  C#, Swift, C/C++, Ruby, shell, CSS, Markdown, JSON and YAML get a heuristic outline); `{name_path: "Class/method", include_body: true}` returns one
   definition; `{mode: "references", name_path}` lists callers and other uses. Search hits on code
   are titled by symbol (`src/x.ts > Class.method`). `em_search {mode: "regex"}` greps indexed
   content with context.
