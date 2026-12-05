@@ -933,7 +933,7 @@ export function toolIo(tool: string): "read" | "write" | "exec" | "swarm" | "oth
   if (/^(Edit|Write|MultiEdit|NotebookEdit|em_remember)$/.test(t)) return "write";
   if (/^(Bash|em_execute|em_execute_file|em_batch_execute)$/.test(t)) return "exec";
   if (
-    /^(Read|Grep|Glob|LS|WebFetch|WebSearch|em_search|em_recall|em_symbols|em_history|em_graph_\w+|em_architecture|em_docs|em_memory|em_fetch_and_index|em_index_status)$/.test(
+    /^(Read|Grep|Glob|LS|WebFetch|WebSearch|em_search|em_find|em_recall|em_symbols|em_history|em_graph_\w+|em_architecture|em_docs|em_memory|em_fetch_and_index|em_index_status)$/.test(
       t,
     )
   )

@@ -62,6 +62,10 @@ surfacing only the answer.
   definition; `{mode: "references", name_path}` lists callers and other uses. Search hits on code
   are titled by symbol (`src/x.ts > Class.method`). `em_search {mode: "regex"}` greps indexed
   content with context.
+- **Look at the live tree in one call.** `em_find {queries: [...]}` runs up to 20 lookups together:
+  `glob` and `fuzzy` for file names, `text` and `regex` for exact strings in files on disk
+  (untracked and unindexed ones too), and `git` for read-only `status`, `ls-files`, `diff --name-only`.
+  Start with `output: "files"` or `"count"`, then narrow with `path` or `glob`.
 - **Start from the map.** `em_architecture` gives languages, folders, entry points, routes, hotspots
   and accepted decisions in one call; ask for `aspects` to keep it short. Use it before listing
   directories or reading files to orient.
