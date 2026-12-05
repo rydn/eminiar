@@ -50,6 +50,7 @@ import {
   loadUsage,
   parseLimit,
   parseSince,
+  parseWindow,
   recentlyIngested,
   sortInsights,
   USAGE_VIEWS,
@@ -673,6 +674,9 @@ export function usagePayload(
     session?: string | undefined;
     since?: string | undefined;
     limit?: number | string | undefined;
+    /** view=compare: the moment to compare around, and the length of each side. */
+    split?: string | undefined;
+    window?: string | undefined;
   },
 ) {
   const view = (opts.view ?? "summary") as UsageView;
@@ -684,7 +688,11 @@ export function usagePayload(
   const limit = parseLimit(opts.limit);
   if (typeof limit === "string") throw new Error(limit);
   const scope: UsageScope = opts.scope === "session" || opts.session ? "session" : "project";
-  const since = parseSince(opts.since);
+  let since = parseSince(opts.since);
+  const split = parseSince(opts.split);
+  const window = parseWindow(opts.window);
+  // compare reads from the start of its before side
+  if (view === "compare" && split !== undefined && window !== undefined) since = split - window;
   const data = loadUsage(ctx, { scope, sessionId: opts.session, since });
   return {
     view,
@@ -692,7 +700,7 @@ export function usagePayload(
     enabled: usageEnabled(ctx),
     sessionId: data.sessionId,
     since: since ?? null,
-    ...usageView(ctx, view, data, limit ?? LIMIT_DEFAULT),
+    ...usageView(ctx, view, data, limit ?? LIMIT_DEFAULT, { split, window }),
   };
 }
 

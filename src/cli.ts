@@ -429,6 +429,8 @@ const commands: Record<string, Command> = {
       args,
       options: {
         since: { type: "string" },
+        split: { type: "string" },
+        window: { type: "string" },
         session: { type: "string" },
         limit: { type: "string" },
         json: { type: "boolean" },
@@ -498,7 +500,15 @@ const commands: Record<string, Command> = {
     }
     if (session) process.env.EMINIAR_SESSION_ID = session;
     const r = await emUsage.handler(
-      { scope, view, since: sinceArg, limit, json: !!values.json },
+      {
+        scope,
+        view,
+        since: sinceArg,
+        limit,
+        json: !!values.json,
+        split: typeof values.split === "string" ? values.split : undefined,
+        window: typeof values.window === "string" ? values.window : undefined,
+      },
       ctx,
     );
     console.log(text(r));
